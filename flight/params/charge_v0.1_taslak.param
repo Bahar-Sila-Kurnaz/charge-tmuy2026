@@ -1,0 +1,78 @@
+# ══════════════════════════════════════════════════════════════════
+# CHARGE — TÜRKSAT TMUY 2026 SİGMA — ArduCopter Parametre Taslağı v0.1
+# ══════════════════════════════════════════════════════════════════
+# DURUM: TASLAK — gerçek F405 donanımı ve mekanik tasarım netleşmeden
+# ÖNCE hazırlandı. Aşağıda [DOĞRULA] etiketli her satır, donanım
+# elinize geçtiğinde ve mekanik ekiple konuşulduktan sonra kontrol
+# edilmeli. Bu dosya Mission Planner "Full Parameter List" ekranından
+# YÜKLENMEDEN önce her [DOĞRULA] satırını gözden geçirin.
+#
+# Kaynak: ardupilot.org/copter/docs/common-parachute.html (resmi doküman,
+# 27-28 Temmuz 2026'da kontrol edildi) + CHARGE_yazilim_tasarim_dokumani.md
+#
+# Format: Mission Planner CONFIG > Full Parameter List > "Load from file"
+# ══════════════════════════════════════════════════════════════════
+
+# ── ÇERÇEVE / MOTOR YAPILANDIRMASI ──────────────────────────────────
+# [DOĞRULA] 4 motorlu (Meps 2806.5) yapı quad varsayıldı; motor
+# yerleşim şeması (X mi + mi, hangi motor hangi çıkışta) mekanik
+# ekiple netleşmeden kesinleşmez. ArduCopter ilk kurulumda "Motor
+# Test" ekranıyla mutlaka doğrulanmalı (yanlış motor sırası/yönü
+# uçuşu tehlikeli hale getirir).
+FRAME_CLASS,1      # 1 = Quad
+FRAME_TYPE,1       # 1 = X yapılanması [DOĞRULA — mekanik tasarıma göre değişebilir]
+
+# ── EKF3 SENSÖR FÜZYONU ─────────────────────────────────────────────
+# MS5611 (baro), SAM-M8Q (GPS), QMC5883L (pusula), BMI270 (IMU, FC'ye
+# entegre) — hepsi ArduCopter'ın native desteklediği sensör tipleri,
+# özel sürücü yazmaya gerek yok.
+EK3_ENABLE,1
+EK3_SRC1_POSXY,3   # GPS
+EK3_SRC1_VELXY,3   # GPS
+EK3_SRC1_POSZ,1    # Barometre
+EK3_SRC1_VELZ,3    # GPS (dikey hız da GPS'ten, barometre gürültülü olabilir)
+EK3_SRC1_YAW,1     # Pusula
+AHRS_EKF_TYPE,3    # EKF3 kullan
+
+# ── PİL / GÜÇ İZLEME (INA226) ───────────────────────────────────────
+# [DOĞRULA] BATT_MONITOR parametre değeri ArduCopter sürüm numarasına
+# göre değişebilir (INA226/INA2xx serisi I2C güç izleyiciler için
+# doğru enum değerini Mission Planner'ın açılır listesinden seçin,
+# burada tahmini bir değer yazılmadı — YANLIŞ enum pil failsafe'inin
+# hiç çalışmamasına yol açabilir, bu yüzden burada BOŞ BIRAKILDI).
+# BATT_MONITOR,<Mission Planner listesinden INA226/I2C PMU seçeneği>
+BATT_LOW_VOLT,6.6      # [DOĞRULA] 6S paket için hücre başı ~1.1V — pil kimyasına göre ayarlanmalı
+BATT_CRT_VOLT,6.2      # [DOĞRULA] kritik eşik, alçalışta acil iniş tetikler
+
+# ── PARAŞÜT (ACİL PARAŞÜT AÇMA MEKANİZMASI — Şartname Md.10) ────────
+# ÖNEMLİ MİMARİ NOT: Şartnamenin istediği "16 m/s üzeri 10 sn" kuralı
+# ArduCopter'ın NATİF otomatik tetikleme mantığıyla (30° tutum kaybı,
+# 1 sn) BİREBİR AYNI DEĞİL — o yüzden bu kararı Pi Zero 2W (Python,
+# ucus_yazilimi.py _acil_parasut_kontrol) veriyor ve MAV_CMD_DO_PARACHUTE
+# (param1=2, "Release Parachute") komutuyla FC'ye TETİKLE diyor.
+# FC bu komutu alınca (CHUTE_OPTIONS bit1=0 varsayılan ile) ÖNCE
+# otomatik disarm eder, SONRA paraşütü serbest bırakır — yani "motorlar
+# durmadan paraşüt açılmasın" şartı native olarak sağlanıyor, Pi'nin
+# ayrıca ayrı bir "disarm et" komutu göndermesine GEREK YOK.
+CHUTE_ENABLED,1
+CHUTE_ALT_MIN,100      # metre — Md.10: "100 metre yüksekliğin üzerinde kesin bir şekilde açılmalı"
+CHUTE_OPTIONS,0        # bit1=0: release öncesi otomatik disarm ET (varsayılan, istediğimiz davranış)
+# [DOĞRULA] CHUTE_TYPE ve ilgili servo/röle pin ataması, paraşüt açma
+# mekanizmasının SERVO mu (CHUTE_TYPE=10 + CHUTE_SERVO_ON/OFF + SERVOx_FUNCTION=27)
+# yoksa RÖLE mi (CHUTE_TYPE=0 + RELAYx_PIN + RELAYx_FUNCTION=3) olduğuna
+# bağlı — mekanik ekiple netleştirilmeli. aarlık elektronik.xlsx'te tek
+# bir MG90S servo listeli; bu servo AYRILMA mekanizmasında mı yoksa
+# paraşütte mi kullanılıyor belli değil, KONTROL EDİN.
+# CHUTE_TYPE,<0 veya 10 — mekanizmaya göre>
+
+# ── GENEL FAILSAFE ──────────────────────────────────────────────────
+FS_THR_ENABLE,1        # RC/telemetri sinyali kesilirse failsafe
+FS_EKF_THRESH,0.8       # EKF innovation reddi eşiği (varsayılan, titreşim testi sonrası gözden geçirilebilir)
+
+# ══════════════════════════════════════════════════════════════════
+# NOT: PID kazançları (ATC_*, PSC_*) BİLEREK buraya YAZILMADI — bunlar
+# gerçek kütle/ağırlık merkeziyle (özellikle ayrılma sonrası kol-açık
+# konfigürasyonda) yapılacak fiziksel uçuş testleriyle ayarlanmalı
+# (Görev #10). Varsayılan ArduCopter kazançlarıyla ilk hover testi
+# yapılıp oradan ince ayara geçilmesi öneriliyor.
+# ══════════════════════════════════════════════════════════════════

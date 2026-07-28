@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Uçuş yazılımı durum/log dosyaları (kişiye özel, depoya girmesin)
+flight/durum.json
+logs/*.csv
+logs/*.log
+
+# Arduino derleme çıktıları
+*.hex
+build/
+
+# IDE
+.vscode/
+.idea/
+
+# İşletim sistemi
+.DS_Store
+Thumbs.db
