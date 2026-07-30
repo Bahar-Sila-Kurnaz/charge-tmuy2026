@@ -67,13 +67,64 @@ edilmedi. Açık noktalar:
 |---|---|
 | Takım PCB'si (S modülü buna lehimlenecek) | #25 (S modülü), dolayısıyla tam #23 |
 | Raspberry Pi Zero 2W (fiziksel kart) | #3, #13, #8/#9/#11'in donanım kısmı, #23 |
-| SpeedyBee F405 V3 + 4x motor/ESC | #10, #8/#9'un motor durdurma kısmı, #23 |
+| ~~SpeedyBee F405 V3 + 4x motor/ESC~~ | ✅ ELDE — tezgah kurulumu TAMAMLANDI (30 Temmuz 2026, bkz. Bölüm 26). #10'un gerçek uçuş kısmı hâlâ pervane/çerçeve/RC/şarjlı pil bekliyor. |
+| microSD kart (F405 için) | FC dataflash logları → #10 PID tuning, titreşim analizi |
+| Pervaneler + monte çerçeve + RC verici/alıcı seti | #10'un gerçek uçuş testi |
 | Sensörler (QMC5883L, MS5611, SAM-M8Q, SHT31, INA226) | #3 |
-| MG90S servo | #8'in donanım kısmı |
+| ~~MG90S servo~~ | ✅ ELDE — FC tarafında kanal ataması yapıldı (SERVO5=paraşüt, SERVO6=ayrılma). Fiziksel hareket testi şarjlı pil bekliyor. |
 | RPi Camera V2 + RushFPV Max Solo VTX + Cherry 2 anten | #13 |
 | Foxeer Lollipop 4 + EWRF OTG alıcı | Yer istasyonu tarafı gerçek video testi |
 | Arduino Nano + Robo90 + LED + MRTK-Q868-40 anten + IoT LoRa modülü | #22'nin donanım testi |
 | Buzzer, pil, UBEC, kablolar, montaj | #23 |
 | ~~(E22-900T22D — ZATEN ELDE, PCB gerekmiyor)~~ | ✅ TAMAMLANDI (29 Temmuz 2026) — Channel=18, Baud=9600, Tran Mode=Normal olarak konfigüre edildi |
+
+## 26. F405 V3 TEZGAH KURULUMU — TAMAMLANDI (30 Temmuz 2026)
+
+SpeedyBee F405 V3 + 4 motor/ESC eldeydi, pervanesiz tezgah kurulumu yapıldı. Firmware yüklendi, parametreler girildi, motorlar test edildi. **Doğrulanmış parametre dosyası: `flight/params/charge_v1.0_dogrulanmis.param`** — bu artık geçerli sürüm; `charge_v0.1_taslak.param` tarihsel referans olarak kalıyor, KULLANILMAMALI (içinde yanlış FRAME_TYPE ve pil eşikleri var).
+
+### 26.1 İlk firmware yükleme — DFU zorunluydu (kritik prosedür notu)
+
+Board fabrikadan **Betaflight** ile geliyor. Mission Planner'ın normal "SETUP > Install Firmware" akışı bu durumda ÇALIŞMIYOR ("ERROR: No Response from board" / "Force Bootloader → Connection failed"), çünkü board'da henüz ArduPilot bootloader'ı yok. Resmi ArduPilot dokümanının belirttiği yol izlendi:
+
+1. `arducopter_with_bl.hex` indirildi (https://firmware.ardupilot.org/Copter/stable/speedybeef4v3/ — **`with_bl` olan sürüm şart**, normal `.apj` işe yaramaz).
+2. Board BOOT butonuna basılı tutularak USB'ye takıldı (DFU modu).
+3. STM32CubeProgrammer ile `.hex` yazıldı.
+4. Sonrasında board Aygıt Yöneticisi'nde **"ArduPilot (COMx)"** olarak göründü, Mission Planner normal şekilde bağlandı.
+
+Bundan SONRAKİ firmware güncellemeleri normal Mission Planner akışıyla (`.apj`) yapılabilir; DFU sadece ilk geçiş için gerekliydi. İkinci bir board alınırsa aynı prosedür tekrarlanacak.
+
+### 26.2 Düzeltilen/kesinleşen parametreler
+
+| Parametre | Taslaktaki (yanlış) | Doğrulanmış | Gerekçe |
+|---|---|---|---|
+| FRAME_TYPE | 1 (X) | **12 (BetaFlightX)** | Resmi ArduPilot SpeedyBee F405 V3 dokümanı: Betaflight'tan gelen kartlarda M1-M4 zaten BetaFlightX düzeninde kablolu. Boot mesajı "Frame: QUAD/BF_X" ile doğrulandı. |
+| MOT_PWM_TYPE | (yazılmamıştı) | **6 (DShot600)** | Stack'in BLHeli_S ESC'si normal PWM ile hiç yanıt vermedi; DShot600'e geçince motorlar döndü. **Bu değişiklik board yeniden başlatılmadan devreye girmiyor** — boot mesajında `RCOut: DS600:1-4 PWM:5-8` görülmesi doğrulama kriteri. |
+| BATT_LOW_VOLT | 6.6 | **21.0** | Pil 6S (22.2V nominal, 5000mAh 35C). Hücre başı 3.5V. |
+| BATT_CRT_VOLT | 6.2 | **19.8** | Hücre başı 3.3V. |
+| CHUTE_TYPE | (belirsiz) | **10 (servo)** | MG90S servolar elde; paraşüt servo ile açılacak. |
+| SERVO5_FUNCTION | — | **27** | Çıkış 5 = paraşüt bırakma servosu. |
+| SERVO6_FUNCTION | — | **0 (Disabled)** | Çıkış 6 = ayrılma servosu. Disabled olması ŞART: ArduPilot'ta MAV_CMD_DO_SET_SERVO ancak function=0 (veya RCPassThru/RCINx) olan çıkışları sürebiliyor. Pi Zero 2W ayrılmayı bu kanal üzerinden tetikleyecek. |
+
+Çıkış bölüşümü nihai hali: **1-4 → motorlar (DShot600, group1)**, **5-8 → servolar (normal PWM, group2)**, 9 → NeoPixel. Aynı grup içindeki kanallar aynı protokolü kullanmak zorunda olduğu için bu ayrım şart.
+
+### 26.3 Yapılan testler
+
+- **Accel kalibrasyonu** — yapıldı ("Calibration successful"). Not: "trim over maximum of 10 degrees" uyarısı çıktı, board tam düz olmayan bir yüzeydeydi; çerçeve monte edildikten sonra tekrarlanmalı.
+- **Motor testi (pervanesiz, throttle %15, 6S pil bağlı)** — GEÇTİ:
+  - Dört motorun hepsi yanıt verdi, her buton farklı bir motoru döndürdü (ölü/çift motor yok).
+  - A ve C aynı yönde (CCW), B ve D aynı yönde (CW), çapraz çiftler doğru → standart quad X dönüş şeması sağlanıyor.
+  - Throttle %5 ile motorlar dönmüyor, %15 gerekiyor (pervanesiz). Mission Planner'ın Throttle/Duration alanları her bağlantıda 5/2'ye sıfırlanır, parametre değil — her testte elle girilmeli.
+
+### 26.4 Açık kalan uyarılar (bilinçli, engelleyici değil)
+
+- `PreArm: Compass 1 not healthy` → harici pusula (QMC5883L) henüz bağlı değil. Board'un dahili pusulası YOK (resmi doküman teyit ediyor), I2C SDA/SCL pedlerine harici pusula bağlanacak. Sensörler gelince çözülecek (#3).
+- `PreArm: RC not found` → RC alıcı yok. Gerçek uçuş testi (#10) için manuel müdahale imkanı adına bir RC verici/alıcı seti gerekli.
+- `Failed to create log directory /APM/LOGS : ENOSPC` → board'da microSD kart yok. **Bir microSD kart takılmalı** — şartnamenin SD log şartı Pi tarafında karşılanıyor ama FC'nin dataflash logları PID tuning (#10) ve titreşim analizi için gerekli.
+- `CHUTE_SERVO_ON` / `CHUTE_SERVO_OFF` → varsayılanda bırakıldı; paraşüt bırakma mekanizması fiziksel olarak yapıldığında, Mission Planner'ın Servo/Relay sekmesinden PWM değeri elle gezdirilip mekanizmayı güvenilir açan değer bulunarak ayarlanacak.
+- Servoların fiziksel hareket testi yapılamadı: board'un 5V servo beslemesi pilden geliyor, USB'den değil — şarjlı pil gerektiriyor.
+
+### 26.5 Görev #10'un durumu
+
+Tezgah tarafı bitti ama **gerçek uçuş testi + PID tuning hâlâ bekliyor**. Eksikler: pervaneler, monte edilmiş çerçeve, RC verici/alıcı seti, şarjlı pil, güvenli/açık uçuş alanı. PID kazançları (ATC_*/PSC_*) bilinçli olarak hâlâ girilmedi — varsayılanlarla ilk hover yapılıp oradan ince ayara geçilecek.
 
 ## 23-24. Entegrasyon ve Test — BEKLEMEDE
