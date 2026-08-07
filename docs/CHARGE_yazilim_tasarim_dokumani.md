@@ -149,15 +149,21 @@ edilmedi. Açık noktalar:
 | Donanım | Bloke ettiği görev(ler) |
 |---|---|
 | Takım PCB'si (S modülü buna lehimlenecek) | #25 (S modülü), dolayısıyla tam #23 |
-| Raspberry Pi Zero 2W (fiziksel kart) | #3, #13, #8/#9/#11'in donanım kısmı, #23 |
+| ~~Raspberry Pi Zero 2W~~ → **Pi Zero W v1.1** | ✅ ELDE (4 Ağustos 2026). Kart değişti, bkz. Bölüm 27. Kalan: OS kurulumu + microSD kart. Hâlâ bloke ettikleri: #3b, #13, #23 |
+| microSD kart (Pi için, en az 8 GB) | Pi'nin işletim sistemi — Pi'yi kullanılabilir kılan ilk şart |
+| USB OTG adaptörü (micro-USB erkek → USB-A dişi) | F405'in Pi'ye USB ile bağlanması (bkz. 27.3) |
 | ~~SpeedyBee F405 V3 + 4x motor/ESC~~ | ✅ ELDE — tezgah kurulumu TAMAMLANDI (30 Temmuz 2026, bkz. Bölüm 26). #10'un gerçek uçuş kısmı hâlâ pervane/çerçeve/RC/şarjlı pil bekliyor. |
 | microSD kart (F405 için) | FC dataflash logları → #10 PID tuning, titreşim analizi |
 | Pervaneler + monte çerçeve + RC verici/alıcı seti | #10'un gerçek uçuş testi |
-| Sensörler (QMC5883L, MS5611, SAM-M8Q, SHT31, INA226) | #3 |
+| **SAM-M8Q (GPS) — BLOKE** | Elde ama **çıplak modül** (kastellasyon pedli, jumper takılamaz) → takım PCB'sine lehimlenmesi şart. E22-900T22S ile aynı durumda. #3a'nın GPS kısmını ve dolayısıyla #10/#11'in konum bağımlı kısımlarını bloke ediyor. |
+| ~~QMC5883L (pusula)~~ | ✅ ELDE ve KULLANILABİLİR — GY-271/HW-246 breakout kartı, pinleri hazır (VCC/GND/SCL/SDA/DRDY). F405'in SDA/SCL/3V3/G pedlerine lehimlenip kalibre edilebilir. |
+| MS5611, SHT31, INA226 | #3 (MS5611 opsiyonel: F405'te dahili SPL06 barometre var) |
 | MG90S servo | #8'in donanım kısmı |
-| RPi Camera V2 + RushFPV Max Solo VTX + Cherry 2 anten | #13 |
+| ~~RPi Camera V2~~ | ✅ ELDE (Camera Module V2.1 / IMX219, 4 Ağustos 2026) — **ama kablosu Pi Zero'ya uymuyor**, aşağıya bak |
+| **15 pin → 22 pin kamera kablosu ("Pi Zero kamera kablosu")** | #13 — Pi Zero serisi 22 pinli 0.5 mm aralıklı dar CSI konnektörü kullanıyor; kameranın standart 15 pinli 1 mm kablosu fiziksel olarak oturmuyor. Ucuz bir parça ama olmadan kamera hiç bağlanamaz. |
+| RushFPV Max Solo VTX + Cherry 2 anten | #13 |
 | Foxeer Lollipop 4 + EWRF OTG alıcı | Yer istasyonu tarafı gerçek video testi |
-| Arduino Nano + Robo90 + LED + MRTK-Q868-40 anten + IoT LoRa modülü | #22'nin donanım testi |
+| ~~Arduino Nano + Robo90 + LED + MRTK-Q868-40 anten + IoT LoRa modülü~~ | ✅ Parçalar tamam (6 Ağustos 2026): 2 adet Arduino Nano V3.0 elde, röle kartı **4 Way 5V Relay Module** (kodda "Robo90" diye geçiyor, pin ataması aynı kalabilir — aktif-LOW doğrulanacak), MRTK-Q868-40 anten ve E22-900T22D-V2 modülü elde. Kalan: LED'ler ve montaj/test. |
 | Buzzer, pil, UBEC, kablolar, montaj | #23 |
 | ~~(E22-900T22D — ZATEN ELDE, PCB gerekmiyor)~~ | ✅ TAMAMLANDI (29 Temmuz 2026) — Channel=18, Baud=9600, Tran Mode=Normal olarak konfigüre edildi |
 
@@ -251,5 +257,162 @@ hangi PWM'in tuttuğu/bıraktığı gözle belirlenecek → `CHUTE_SERVO_ON` /
 ### 26.5 Görev #10'un durumu
 
 Tezgah tarafı bitti ama **gerçek uçuş testi + PID tuning hâlâ bekliyor**. Eksikler: pervaneler, monte edilmiş çerçeve, RC verici/alıcı seti, şarjlı pil, güvenli/açık uçuş alanı. PID kazançları (ATC_*/PSC_*) bilinçli olarak hâlâ girilmedi — varsayılanlarla ilk hover yapılıp oradan ince ayara geçilecek.
+
+## 27. DONANIM DEĞİŞİKLİĞİ: Pi Zero 2W → Pi Zero W (4 Ağustos 2026)
+
+Companion computer olarak **Pi Zero 2W yerine Pi Zero W v1.1** kullanılacak
+(eldeki kart bu; arka yüz baskısı "Raspberry Pi Zero W V1.1 © Raspberry Pi
+2017" ile doğrulandı). Bölüm 0'daki mimari revizyonda geçen "Pi Zero 2W"
+ifadeleri bu bölümle geçersiz kılınmıştır.
+
+### 27.1 Fark
+
+| | Pi Zero W (yeni) | Pi Zero 2W (eski plan) |
+|---|---|---|
+| İşlemci | BCM2835, **tek çekirdek ARM11 (ARMv6)**, 1 GHz | BCM2710A1, dört çekirdek Cortex-A53 (ARMv8), 1 GHz |
+| Göreli performans | **~5 kat yavaş** | referans |
+| RAM | 512 MB DDR | 512 MB LPDDR2 |
+| Kamera (CSI) | var | var |
+| Kompozit video (TV pedi) | var | var |
+| Kablosuz | 802.11n 2.4 GHz + BT 4.1 | aynı sınıf |
+
+### 27.2 Etki analizi — mimari KORUNUYOR
+
+- **Uçuş yazılımı (`ucus_yazilimi.py`): etkilenmiyor.** İş yükü 1 Hz'de bir
+  telemetri paketi üretmek ve birkaç MAVLink mesajı ayrıştırmak; tek çekirdek
+  ARMv6 için bile önemsiz. Kod mantığında hiçbir değişiklik yapılmadı.
+- **İşletim sistemi: 32-bit ZORUNLU.** ARMv6, 64-bit Raspberry Pi OS
+  imajlarını çalıştıramaz. Kurulumda **Raspberry Pi OS (Legacy/Lite, 32-bit
+  armhf)** seçilmeli. Yanlış imaj yazılırsa kart hiç açılmaz — bu, Pi kurulum
+  adımının en kritik detayı.
+- **Python paketleri:** `pyserial` ve `pymavlink` armhf'te sorunsuz kurulur
+  (piwheels üzerinden hazır tekerlek var). ARMv6'da derlenmesi zahmetli olan
+  `numpy`/`opencv` gibi paketlere Pi tarafında İHTİYAÇ YOK — görüntü işleme
+  yer istasyonunda yapılıyor, Pi'de video analog olarak geçiyor.
+- **Video hattı (#13): tek gerçek risk alanı.** Kamera → kompozit TV çıkışı →
+  VTX zinciri Zero W'de de donanımsal olarak mümkün (CSI konnektörü ve TV
+  pedi mevcut). Ancak güncel Raspberry Pi OS sürümleri libcamera'ya geçti ve
+  ARMv6'da performans marjı dar. Kamera geldiğinde bu hat erkenden test
+  edilmeli; sorun çıkarsa eski (legacy) kamera yığınına sahip bir OS sürümüne
+  düşmek çözüm olacak.
+
+### 27.3 Yeni bağlantı şeması (kesinleşti)
+
+Pi Zero W'de tek donanımsal UART var ama iki seri hat gerekiyor. Karar:
+
+| Bağlantı | Yol | Cihaz adı |
+|---|---|---|
+| LoRa (E22-900T22S) | Pi donanımsal UART (GPIO14/15) | `/dev/serial0` |
+| F405 (MAVLink) | Pi USB OTG portu → F405 USB-C | `/dev/ttyACM0` |
+
+Gerekçe: F405'i USB ile bağlamak ayrı bir USB-TTL adaptörü ihtiyacını ortadan
+kaldırıyor ve seviye uyumu derdi kalmıyor. Uyarı: Zero W'de tek OTG portu var;
+F405 oraya bağlanınca başka bir USB aygıtı eklemek için hub gerekir.
+
+Ek kurulum notu: `raspi-config`'den **seri konsol kapatılmalı, seri donanım
+açık bırakılmalı** — aksi halde `/dev/serial0` Linux'un login konsolu
+tarafından işgal edilir ve LoRa çalışmaz.
+
+### 27.4 Bu değişiklikle eklenen eksik parçalar
+
+- **microSD kart (Pi için, ≥8 GB)** — Pi'nin işletim sistemi. Bu olmadan Pi
+  hiçbir işe yaramaz, en öncelikli eksik.
+- **USB OTG adaptörü** (micro-USB erkek → USB-A dişi) — F405 bağlantısı için.
+
+`ucus_yazilimi.py` v1.3 ile port önerileri ve donanım notları bu şemaya göre
+güncellendi.
+
+## 28. DÜĞÜM DAĞILIMI KESİNLEŞTİ — Arkış Anten Seti (6 Ağustos 2026)
+
+Malzeme listesinde görünmeyen ama elde olan bir set ortaya çıktı ve
+haberleşme mimarisinin donanım tarafını kesinleştirdi:
+
+**Arkış 868/915 MHz Yagi-Uda Anten Seti** içeriği:
+- Yagi-Uda **yönlü** anten, 7 dBi, alüminyum tutma saplı
+- E22-900T22D LoRa modülü
+- Arduino Nano
+- LoRa–Nano haberleşmesi için monte edilmiş devre kartı
+- Koaksiyel kablo + USB kablo
+
+### 28.1 Karar: bu set YER İSTASYONU olacak
+
+Gerekçe: Yagi-Uda yönlü bir antendir ve 7 dBi kazanç sağlar; tutma sapı
+elde tutulup uyduya doğrultulmak üzere tasarlandığını gösteriyor. Menzil
+açısından omni antene göre belirgin avantaj. Uyduya yönlü anten konulamaz
+(uydu serbestçe dönüyor, yönelim garanti edilemez), IoT istasyonunun ise
+yüksek kazanca ihtiyacı yok (yakın mesafe).
+
+### 28.2 Nihai düğüm dağılımı
+
+| Düğüm | LoRa modülü | Anten | Köprü / bağlantı |
+|---|---|---|---|
+| **Uydu (görev yükü)** | E22-900T22S (PCB'ye lehimlenecek) | MRTK-Q868-ML spring helical 2.15 dBi (hafif, esnek) | Pi Zero W UART'ına doğrudan |
+| **Yer istasyonu** | E22-900T22D (**Arkış setinden**) | **Yagi-Uda 7 dBi yönlü (Arkış)** | **Arduino Nano** → USB → dizüstü |
+| **IoT istasyonu** | E22-900T22D-V2 (rfmarket'ten alınan) | MRTK-Q868-40 SMA 90° 2.15 dBi | Arduino Nano (ikinci kart, elde) |
+
+Üç modül de aynı konfigürasyonda olmalı: **Channel 18, 9600 8N1,
+Transparent mod** (bkz. Bölüm 1.6). Arkış setinden çıkan modül de bu
+ayarlarla konfigüre edilecek — henüz yapılmadı.
+
+### 28.3 Yeni yazılım bileşeni: `yer_istasyonu_kopru.ino`
+
+Yer istasyonu artık USB-TTL adaptörüyle değil, Arduino Nano üzerinden
+LoRa'ya bağlanıyor. Nano'nun şeffaf köprü görevi görmesi için sketch
+yazıldı: LoRa'dan gelen byte'ları USB'ye, USB'den geleni LoRa'ya aktarır.
+Veriyi yorumlamaz — protokolün tamamı `yer_istasyonu.py` ile
+`ucus_yazilimi.py` arasında konuşulur, köprü sadece kabloyu uzatır.
+
+`yer_istasyonu.py` tarafında **değişiklik gerekmedi**: zaten 9600 baud'da
+ve bir COM portuna bağlanıyor; artık o port USB-TTL yerine Nano'nun portu.
+
+**Baud rate kararı doğrulandı.** 9600'ü seçerken gerekçelerimden biri
+"yer istasyonu köprüsü muhtemelen Arduino + SoftwareSerial olacak, 115200
+AVR'de güvenilir değil" idi (Bölüm 0.1 madde 5). Donanım tam olarak öyle
+çıktı.
+
+**Açık nokta:** Arkış'ın hazır kartı LoRa'yı Nano'nun hangi pinlerine
+bağlamış, bilinmiyor. İki senaryo sketch içinde belgelendi:
+- **D2/D3 (SoftwareSerial)** → sketch olduğu gibi kullanılır (en olası)
+- **D0/D1 (donanımsal UART)** → sketch'e hiç gerek yok, Nano pasif
+  USB-seri dönüştürücü gibi davranır; ama o düzende kod yüklerken LoRa
+  bağlantısı kesilmeli
+
+Test sırası: önce hiç kod yüklemeden `yer_istasyonu.py` ile bağlanmayı
+dene (D0/D1 senaryosu). Çalışıyorsa iş bitti; çalışmıyorsa sketch yüklenir.
+
+### 28.4 Yer istasyonu video zinciri — değişti
+
+Anten referans belgesindeki **EWRF OTG alıcı** satın alınmamış; onun
+yerine **Skyzone RD40** alınmış. RD40 videoyu alıyor ama çıkışı analog
+A/V (2.5 mm jak), USB değil — yani dizüstüne doğrudan bağlanamıyor.
+
+Yeni zincir:
+```
+Cherry 2 (uydu) → 5.8 GHz → alıcı anten → RD40 (12V besleme)
+    → A/V kablo → UTV007 USB yakalama kartı → dizüstü → yer_istasyonu.py
+```
+
+RD40'ın avantajı: **diversity** (çift antenli) alıcı, sinyal kesilmelerine
+EWRF'ten daha dayanıklı. Dezavantajı: harici 7-24V besleme gerekiyor ve
+araya bir USB yakalama kartı girmesi şart.
+
+`yer_istasyonu.py` tarafında değişiklik gerekmedi — kamera indeksi seçme
+özelliği zaten var, yakalama kartı Windows'a UVC kamera olarak görüneceği
+için listede çıkacak. **UTV007 yonga setli** bir kart seçilmesi bu yüzden
+kritik (sürücüsüz tanınması gerekiyor); sipariş edildi.
+
+### 28.5 Bu bilgiyle güncellenen eksik parça listesi
+
+Arkış seti iki kritik boşluğu kapattı (Arduino Nano + üçüncü LoRa modülü).
+Kalan gerçek eksikler:
+
+| Eksik | Bloke ettiği |
+|---|---|
+| **RC verici/alıcı seti** | #10 uçuş testi. ArduPilot RC olmadan arm etmiyor ("PreArm: RC not found"); ayrıca manuel müdahale imkanı olmadan uçmak ciddi güvenlik riski. |
+| **5.8 GHz alıcı anten** (Foxeer Lollipop 4 veya muadili) | RD40 antensiz çalışmaz → video hattının yer tarafı |
+| **RD40 için 12V güç kaynağı** | Aynı |
+| **2.5 mm AV → RCA kablo** | Aynı (RD40 kutusunda olabilir, kontrol edilecek) |
+| **Buzzer, UBEC 5V, güç anahtarı** | Kütle listesinde var, satın alma listesinde yok — #14 (buzzer) ve #23 |
+| **Takım PCB'si** | #25 (E22-900T22S), #3a'nın GPS kısmı (SAM-M8Q çıplak modül) |
 
 ## 23-24. Entegrasyon ve Test — BEKLEMEDE
