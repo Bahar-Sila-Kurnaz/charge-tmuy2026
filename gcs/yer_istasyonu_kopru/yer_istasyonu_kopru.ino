@@ -35,39 +35,73 @@
  * ne hızda byte geliyorsa USB'ye o hızda çıkıyor.
  *
  * ══════════════════════════════════════════════════════════════════
- * KURULUM ÖNCESİ KONTROL — ÖNEMLİ
+ * PIN BAĞLANTISI — DOĞRULANDI (7 Ağustos 2026)
  * ══════════════════════════════════════════════════════════════════
- * Arkış'ın hazır devre kartı, LoRa modülünü Nano'nun HANGİ pinlerine
- * bağlamış? İki ihtimal var ve doğru olanı bilmeden bu sketch çalışmaz:
+ * Arkış'ın kendi dokümantasyonundan (arkis.com.tr — "Lora Kullanımı
+ * ve Konfigürasyonu" sayfası) alındı:
  *
- *  DURUM A — LoRa, D2/D3'e bağlı (SoftwareSerial)  → EN OLASI
- *     Bu sketch olduğu gibi çalışır. Aşağıdaki pin tanımlarını
- *     kartın gerçek bağlantısıyla eşleştir (D2/D3 değilse değiştir).
+ *   LoRa RXD  <-- Nano D11   (22K/10K gerilim bölücü ile 5V→3.3V)
+ *   LoRa TXD  --> Nano D10
+ *   LoRa M0   <-- Nano D7
+ *   LoRa M1   <-- Nano D6
+ *   LoRa VCC  <-- Nano 5V
+ *   LoRa GND  <-- Nano GND
  *
- *  DURUM B — LoRa, D0/D1'e bağlı (donanımsal UART)
- *     Bu durumda Nano'nun USB-seri çipi ile LoRa AYNI pinleri paylaşır.
- *     O zaman bu sketch'e GEREK YOKTUR — Nano zaten pasif bir
- *     USB-seri dönüştürücü gibi davranır, yer_istasyonu.py doğrudan
- *     Nano'nun COM portuna bağlanır. Ancak dikkat: bu düzende Nano'ya
- *     kod yüklerken LoRa modülünün bağlantısını kesmek gerekir, aksi
- *     halde yükleme başarısız olur.
+ * ⚠ M0/M1'İ SÜRMEK ZORUNLUDUR — EN KRİTİK NOKTA
+ * ---------------------------------------------
+ * Arkış dokümanı aynen şöyle diyor: "Geliştirme kitinde pinlerin yeri
+ * değiştirilemeyeceği için, kodlamada ilave olarak M0 ve M1 pinlerinin
+ * Low olduğu belirtilir."
  *
- * Nasıl anlarsın: kartın üzerindeki izleri takip et ya da Arkış'ın
- * belgesine bak. Emin olamazsan önce DURUM B'yi dene (hiç kod
- * yüklemeden yer_istasyonu.py ile bağlanmayı dene) — çalışıyorsa
- * DURUM B'dir, çalışmıyorsa bu sketch'i yükle.
+ * Sebebi: D6/D7 varsayılan olarak GİRİŞ (yüksek empedans) modundadır.
+ * O haldeyken E22'nin dahili yukarı çekme dirençleri M0 ve M1'i HIGH
+ * yapar. M0=1, M1=1 kombinasyonu ise E22'de DERİN UYKU modudur —
+ * modül ne alır ne gönderir, tamamen sessizdir.
+ *
+ * Bu sketch'in ilk sürümünde D6/D7 sürülmüyordu ve tam olarak bu
+ * yüzden hiç veri akmadı (7 Ağustos 2026 tezgah testi). Anten, kanal,
+ * port, kablolama hepsi doğruydu; modül uyuyordu.
+ *
+ * M0/M1 tablosu (E22):
+ *   M0=0, M1=0  →  Normal mod (yayın/alım)      ← köprü için bu
+ *   M0=1, M1=0  →  WOR modu
+ *   M0=0, M1=1  →  Konfigürasyon modu           ← RF_Setting için bu
+ *   M0=1, M1=1  →  Derin uyku (sessiz)
+ *
+ * ══════════════════════════════════════════════════════════════════
+ * KONFİGÜRASYON MODU — modülün kanalını okumak/değiştirmek için
+ * ══════════════════════════════════════════════════════════════════
+ * Aşağıdaki KONFIG_MODU sabitini true yapıp sketch'i yüklersen kart
+ * konfigürasyon moduna girer ve Ebyte'ın RF_Setting programı Nano
+ * üzerinden modüle ulaşabilir. Kanal/baud okuma-yazma işi bitince
+ * tekrar false yapıp yükle.
+ *
+ * Arkış'ın verdiği RF_Setting sürümü:
+ *   https://arkis.com.tr/dosyalar/lora/RF_SettingE22-E90SLV2.0.zip
+ *
+ * Hedef ayarlar (tasarım dokümanı Bölüm 1.6):
+ *   Channel 18, 9600 8N1, Transparent mod — ÜÇ modülde de aynı olmalı.
  * ══════════════════════════════════════════════════════════════════
  */
 
 #include <SoftwareSerial.h>
 
-// ── Pin tanımları (Arkış kartının gerçek bağlantısına göre AYARLA) ──
-const uint8_t LORA_RX_PIN = 2;   // Nano D2  <-- LoRa modülünün TXD'si
-const uint8_t LORA_TX_PIN = 3;   // Nano D3  --> LoRa modülünün RXD'si
+// ── ÇALIŞMA MODU ────────────────────────────────────────────────────
+// false → normal köprü (M0=0, M1=0). Günlük kullanım bu.
+// true  → konfigürasyon modu (M0=0, M1=1). Sadece RF_Setting ile
+//         modülün ayarlarını okuyup değiştirirken kullanılır.
+const bool KONFIG_MODU = false;
+
+// ── Pin tanımları (Arkış LoRa-Nano Geliştirme Kiti V3) ──────────────
+const uint8_t LORA_RX_PIN = 10;  // Nano D10 <-- LoRa modülünün TXD'si
+const uint8_t LORA_TX_PIN = 11;  // Nano D11 --> LoRa modülünün RXD'si
+const uint8_t LORA_M0_PIN = 7;   // Nano D7  --> LoRa modülünün M0'ı
+const uint8_t LORA_M1_PIN = 6;   // Nano D6  --> LoRa modülünün M1'i
 
 // ── Hızlar ──────────────────────────────────────────────────────────
 const long LORA_BAUD = 9600;     // E22 modülüne yazılan değerle aynı olmalı
-const long USB_BAUD  = 9600;     // yer_istasyonu.py'deki BAUD_RATE ile aynı olmalı
+const long USB_BAUD  = 
+9600;     // yer_istasyonu.py'deki BAUD_RATE ile aynı olmalı
 
 // ── Durum LED'i ─────────────────────────────────────────────────────
 // Nano'nun dahili LED'i (D13). Veri aktığında yanar, akış durunca
@@ -102,13 +136,23 @@ void setup() {
   pinMode(DURUM_LED_PIN, OUTPUT);
   digitalWrite(DURUM_LED_PIN, LOW);
 
+  // ── M0/M1'i SÜR — bu satırlar olmadan modül uyur ve hiçbir şey
+  //    yapmaz. Detaylı gerekçe için başlıktaki uyarıya bak.
+  pinMode(LORA_M0_PIN, OUTPUT);
+  pinMode(LORA_M1_PIN, OUTPUT);
+  digitalWrite(LORA_M0_PIN, LOW);                      // M0 her iki modda da LOW
+  digitalWrite(LORA_M1_PIN, KONFIG_MODU ? HIGH : LOW); // M1: konfigde HIGH, normalde LOW
+  delay(50);   // modülün mod değişimini oturtması için kısa bekleme
+
   Serial.begin(USB_BAUD);
   lora.begin(LORA_BAUD);
 
-  // Açılış işareti: LED üç kez kırpar. Böylece kartın gerçekten bu
-  // sketch'i çalıştırdığını (eski/boş bir program değil) gözle
-  // doğrulayabilirsin.
-  for (uint8_t i = 0; i < 3; i++) {
+  // Açılış işareti. Kaç kez kırptığı hangi modda olduğunu söyler:
+  //   3 kırpma → NORMAL köprü modu
+  //   6 kırpma → KONFİGÜRASYON modu (RF_Setting için)
+  // Böylece yanlış modda kaldığını gözle fark edersin.
+  uint8_t kirpmaSayisi = KONFIG_MODU ? 6 : 3;
+  for (uint8_t i = 0; i < kirpmaSayisi; i++) {
     digitalWrite(DURUM_LED_PIN, HIGH);
     delay(120);
     digitalWrite(DURUM_LED_PIN, LOW);
@@ -148,9 +192,11 @@ void loop() {
  * bir sonraki saniye yenisi gelir.
  *
  * Eğer sahada beklenmedik şekilde sık paket kaybı görülürse çözüm
- * sırası: (1) AltSoftSerial kütüphanesine geçmek (D8/D9 pinlerini
- * kullanır, donanımsal zamanlayıcı tabanlı, çok daha güvenilir),
- * (2) LoRa'yı donanımsal UART'a (D0/D1) taşıyıp bu sketch'i tamamen
- * kaldırmak (yukarıdaki DURUM B).
+ * sırası: (1) LoRa'nın TXD/RXD uçlarını karttan ayırıp Nano'nun
+ * donanımsal UART'ına (D0/D1) kablolamak — o zaman bu sketch'e gerek
+ * kalmaz, Nano pasif USB-seri köprüsü gibi çalışır (ama kod yüklerken
+ * kablo çıkarılmalı), (2) AltSoftSerial kütüphanesi — ancak o D8/D9
+ * kullanıyor, Arkış kartı D10/D11'e sabitlediği için doğrudan
+ * uygulanamaz.
  * ══════════════════════════════════════════════════════════════════
  */

@@ -1,7 +1,14 @@
 """
-CHARGE — TÜRKSAT TMUY 2026 SİGMA — UÇUŞ YAZILIMI (Raspberry Pi Zero 2W)
+CHARGE — TÜRKSAT TMUY 2026 SİGMA — UÇUŞ YAZILIMI (Raspberry Pi Zero W)
 ═══════════════════════════════════════════════════════════════════════
-Bu dosya Pi Zero 2W üzerinde çalışacak ana görev yazılımıdır.
+Bu dosya Pi Zero W üzerinde çalışacak ana görev yazılımıdır.
+
+DONANIM DEĞİŞİKLİĞİ (4 Ağustos 2026): Companion computer olarak Pi Zero 2W
+yerine **Pi Zero W v1.1** kullanılacak (eldeki kart bu). Tek çekirdek ARMv6
+(BCM2835), Zero 2W'ye göre ~5 kat yavaş. Bu yazılım için sorun değil —
+1 Hz döngü ve birkaç MAVLink mesajının ayrıştırılması çok hafif iş. Etkisi
+olan yerler işletim sistemi ve video hattı; detay için tasarım dokümanı
+Bölüm 27'ye bak.
 
 MOCK / GERÇEK MOD: Donanım (Pi, LoRa modülü, sensörler) elde olmadığında
 dosya olduğu gibi çalışır — LoRa ve MAVLink katmanları otomatik olarak
@@ -30,6 +37,19 @@ v1.2  (30 Temmuz 2026) F405 tezgah kurulumu sonrası:
       - Mock pil gerilimi 6S pakete göre düzeltildi (8.4V → 25.2V-21V).
       - GPS_ALT alanı artık gerçek GPS irtifası (önceden bağıl yükseklik
         tekrar ediliyordu).
+v1.4  (8 Ağustos 2026) **KRİTİK HATA DÜZELTMESİ** — acil paraşüt
+      kontrolü `abs(inis_hizi)` kullanıyordu; tırmanışta hız -30 m/s
+      olduğu için mutlak değeri 16 m/s eşiğini aşıyor ve paraşüt
+      HAVALANIRKEN açılıyordu. Pi üzerinde yapılan ilk mock testte
+      330 metrede tetiklendi (paket 20). Artık işaretli karşılaştırma
+      yapılıyor: sadece gerçekten ALÇALIRKEN tetikleniyor.
+v1.3  (4 Ağustos 2026) Companion computer Pi Zero 2W → **Pi Zero W v1.1**
+      olarak değişti. Kod mantığı DEĞİŞMEDİ (iş yükü zaten çok hafif);
+      güncellenen tek şey port önerileri ve donanım notları. Yeni bağlantı
+      şeması: F405 → Pi'nin USB OTG portu (/dev/ttyACM0), LoRa → Pi'nin
+      donanımsal UART'ı (/dev/serial0). Gerekçe: Pi'de tek donanımsal UART
+      var, iki seri hat gerekiyor; F405'i USB ile bağlamak ekstra USB-TTL
+      adaptörü ihtiyacını ortadan kaldırıyor.
 
 İNİŞ HIZI İŞARET KONVANSİYONU (tüm dosya boyunca geçerli)
 ─────────────────────────────────────────────────────────
@@ -74,21 +94,33 @@ GONDERME_HZ = 1.0                     # şartname: 1 Hz zorunlu
 SD_LOG_YOLU = "UCUS_TLM_LOG.csv"       # uydu üzerindeki SD kart yolu (mock: yerel dosya)
 DURUM_DOSYASI = "ucus_durum.json"      # paket no + zaman kalıcılığı için
 
+# ═══ BAĞLANTI ŞEMASI (Pi Zero W, 4 Ağustos 2026'da kesinleşti) ═══════
+# Pi Zero W'de TEK donanımsal UART var ama İKİ seri hat gerekiyor
+# (LoRa + F405). Çözüm:
+#   LoRa  → Pi'nin donanımsal UART'ı (GPIO14/15)  → /dev/serial0
+#   F405  → Pi'nin USB OTG portu (micro-USB "USB") → /dev/ttyACM0
+# F405'i USB ile bağlamak ekstra USB-TTL adaptörü gereksinimini ortadan
+# kaldırıyor. DİKKAT: Zero W'de tek OTG portu var; F405 oraya bağlanınca
+# başka USB aygıtı eklemek için hub gerekir.
+# ────────────────────────────────────────────────────────────────────
+
 # ── LoRa (E22-900T22S) UART ayarları — bkz. tasarım dokümanı 1.6 ────
-# LORA_PORT = None bırakılırsa otomatik MOCK mod. Pi'de genelde
-# "/dev/serial0" veya "/dev/ttyUSB0".
+# LORA_PORT = None bırakılırsa otomatik MOCK mod.
+# Pi'de donanımsal UART: "/dev/serial0"
+# (raspi-config'den seri konsol KAPATILMALI, seri donanım AÇIK kalmalı —
+#  aksi halde bu port Linux'un login konsolu tarafından işgal edilir.)
 LORA_PORT = None
 LORA_BAUD = 9600   # KESİNLEŞTİ — yer_istasyonu.py ve iot_istasyonu.ino ile aynı
 
 # ── F405 (ArduCopter) MAVLink ayarları — bkz. tasarım dokümanı 26 ───
-# MAVLINK_PORT = None bırakılırsa otomatik MOCK mod. Pi'de F405'in
-# telemetri UART'ına bağlanınca genelde "/dev/ttyAMA0" veya "/dev/serial0";
-# geçici olarak USB ile bağlanırsa "/dev/ttyACM0" (Windows'ta "COM5").
-# DİKKAT: LoRa da UART kullanıyor — ikisi AYNI porta bağlanamaz. Pi Zero
-# 2W'de tek donanımsal UART var, o yüzden biri USB-TTL adaptörle
-# bağlanacak. Bu karar donanım montajında netleşecek.
+# MAVLINK_PORT = None bırakılırsa otomatik MOCK mod.
+# Pi'de USB OTG üzerinden F405: "/dev/ttyACM0"
+# (Geliştirme sırasında Windows'tan bağlanılıyorsa "COM5" gibi.)
 MAVLINK_PORT = None
 MAVLINK_BAUD = 57600      # ArduPilot telemetri portu varsayılanı
+# NOT: USB (ttyACM) bağlantısında baud rate aslında önemsizdir — sanal
+# seri port olduğu için hız değeri yok sayılır. Bu değer, ileride GPIO
+# UART'a geçilirse diye korunuyor.
 MAVLINK_HEARTBEAT_TIMEOUT = 5.0   # sn, ilk bağlantıda heartbeat beklenir
 
 # ── Aktüatör kanal/PWM tanımları (F405 üzerinde doğrulandı) ─────────
@@ -138,7 +170,7 @@ MOCK_SAHA_IRTIFASI = 850.0
 # ═══════════════════════════════════════════════════════════════════
 class MavlinkBaglantisi:
     """
-    Pi Zero 2W'den SpeedyBee F405 V3'e (ArduCopter V4.7) MAVLink bağlantısı.
+    Pi Zero W'den SpeedyBee F405 V3'e (ArduCopter V4.7) MAVLink bağlantısı.
 
     Görevleri:
       1. Ayrılma servosunu sürmek (MAV_CMD_DO_SET_SERVO, kanal 6)
@@ -682,7 +714,18 @@ class UcusYazilimi:
     def _acil_parasut_kontrol(self, yukseklik: float, inis_hizi: float):
         if self.acil_parasut_aktif:
             return
-        if abs(inis_hizi) > ACIL_PARASUT_HIZ_ESIK:
+        # DİKKAT: Burada abs() KULLANILMAZ. Şartname Md.10 "iniş hızının
+        # 16 m/s'yi aşması" diyor — yükselme hızından bahsetmiyor.
+        # Konvansiyonumuzda inis_hizi > 0 alçalma demek (bkz. dosya
+        # başındaki not), o yüzden doğrudan işaretli karşılaştırma
+        # yapılıyor.
+        #
+        # v1.4'te düzeltilen HATA: önceki sürüm abs(inis_hizi) > eşik
+        # kullanıyordu. Tırmanışta hız -30 m/s olduğu için mutlak değeri
+        # eşiği aşıyor ve paraşüt HAVALANIRKEN açılıyordu (8 Ağustos 2026
+        # Pi testinde 330 metrede tetiklendi). Gerçek uçuşta bu görevi
+        # kaybettirirdi.
+        if inis_hizi > ACIL_PARASUT_HIZ_ESIK:
             if self._asiri_hiz_baslangic is None:
                 self._asiri_hiz_baslangic = time.time()
             sure = time.time() - self._asiri_hiz_baslangic
