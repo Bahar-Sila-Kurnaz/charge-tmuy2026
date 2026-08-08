@@ -415,4 +415,58 @@ Kalan gerçek eksikler:
 | **Buzzer, UBEC 5V, güç anahtarı** | Kütle listesinde var, satın alma listesinde yok — #14 (buzzer) ve #23 |
 | **Takım PCB'si** | #25 (E22-900T22S), #3a'nın GPS kısmı (SAM-M8Q çıplak modül) |
 
+## 29. PI ZERO W ÜZERİNDE İLK ÇALIŞTIRMA (8 Ağustos 2026)
+
+Uçuş yazılımı ilk kez gerçek donanımda (Pi Zero W) çalıştırıldı.
+
+### 29.1 Kurulum
+
+- `pyserial` ve `pymavlink` kuruldu. **Not:** `pymavlink`'i pip ile kurmadan
+  önce `python3-lxml` ve `python3-future` paketleri apt'ten kurulmalı; aksi
+  halde pip bunları ARMv6'da kaynaktan derlemeye çalışır ve çok uzun sürer
+  veya başarısız olur.
+- Yazılım `/home/charge/charge/` altına kopyalandı.
+- **systemd servisi** yazıldı (`/etc/systemd/system/charge.service`):
+  `Restart=always`, konsol çıktısı `ucus_konsol.log`'a yönlendirildi.
+  Reboot testi yapıldı — servis açılışta kendiliğinden başladı.
+
+### 29.2 Doğrulanan davranışlar
+
+| Davranış | Sonuç |
+|---|---|
+| 1 Hz telemetri üretimi | ✅ |
+| Uydu statüsü geçişleri (0→1→2→3→4→5) | ✅ |
+| Otonom ayrılma (1000 m ± 10 m) | ✅ 1005 m'de tetiklendi |
+| GY iniş hızı 8-10 m/s bandı (ARAS hız biti) | ✅ |
+| İniş sonrası buzzer | ✅ |
+| SD log yazımı | ✅ |
+| Paket no kalıcılığı (yeniden başlatma sonrası) | ✅ 209 → 210, reboot sonrası da korundu |
+| Açılışta otomatik başlama | ✅ |
+
+### 29.3 BULUNAN KRİTİK HATA — acil paraşüt tırmanışta açılıyordu
+
+İlk mock çalıştırmasında acil paraşüt **330 metrede, tırmanış sırasında**
+tetiklendi (paket 20, hız −29.64 m/s).
+
+**Kök neden:** `_acil_parasut_kontrol()` fonksiyonu `abs(inis_hizi) > 16`
+karşılaştırması yapıyordu. Konvansiyonumuzda tırmanış negatif hız demek
+(−30 m/s); mutlak değeri 30 olduğu için eşiği aşıyor, 10 saniye koşulu da
+dolunca paraşüt açılıyordu.
+
+**Neden ciddi:** Şartname Md.10 "iniş hızının 16 m/s'yi aşması" diyor —
+yükselme hızından bahsetmiyor. Gerçek uçuşta taşıyıcı yükselirken paraşüt
+açılırdı; görev orada biterdi. Tezgah testleriyle yakalanamazdı çünkü
+tırmanış fazı ancak mock profil düzeltildikten sonra (bkz. v1.2) gerçekten
+simüle edilir hale gelmişti.
+
+**Düzeltme (v1.4):** `abs()` kaldırıldı, işaretli karşılaştırmaya geçildi:
+`inis_hizi > ACIL_PARASUT_HIZ_ESIK`. Üç senaryoyla doğrulandı —
+(a) normal uçuş profilinde hiç tetiklenmiyor, (b) 20 m/s gerçek alçalmada
+tetikleniyor, (c) 30 m/s yükselmede tetiklenmiyor.
+
+**Çıkarılan ders:** İşaret konvansiyonu tanımlandıktan sonra `abs()` kullanan
+her karşılaştırma tek tek gözden geçirilmeli. `_bonus1_kontrol` ve
+`aras_hesapla` içindeki `abs()` kullanımları kontrol edildi; oralarda sorun
+yok (biri sıfıra yakınlık, diğeri sadece alçalma fazında değerlendiriliyor).
+
 ## 23-24. Entegrasyon ve Test — BEKLEMEDE
